@@ -11,6 +11,8 @@ BACKGROUND_PRIORITY_CLOCK = 0x7FFFFFFF00000000
 
 BIT_MAX_TIME = 0.000004
 RESET_MIN_TIME = 0.000050
+# 5-channel chips (eg, WS2805) need a longer low period to latch data
+RESET_MIN_TIME_5CH = 0.000300
 
 MAX_MCU_SIZE = 500  # Sanity check on LED chain length
 
@@ -33,16 +35,25 @@ class PrinterNeoPixel:
             color_order = [color_order[0]] * chain_count
         if len(color_order) != chain_count:
             raise config.error("color_order does not match chain_count")
+        valid_orders = (sorted("RGB"), sorted("RGBW"), sorted("RGBWX"))
         color_indexes = []
         for lidx, co in enumerate(color_order):
-            if sorted(co) not in (sorted("RGB"), sorted("RGBW")):
+            if sorted(co) not in valid_orders:
                 raise config.error("Invalid color_order '%s'" % (co,))
-            color_indexes.extend([(lidx, "RGBW".index(c)) for c in co])
+            color_indexes.extend([(lidx, "RGBWX".index(c)) for c in co])
         self.color_map = list(enumerate(color_indexes))
         if len(self.color_map) > MAX_MCU_SIZE:
             raise config.error("neopixel chain too long")
+        # Chains with a second white channel ("X") use 5 color channels
+        channels = 4
+        self.reset_min_time = RESET_MIN_TIME
+        if any("X" in co for co in color_order):
+            channels = 5
+            self.reset_min_time = RESET_MIN_TIME_5CH
         # Initialize color data
-        self.led_helper = led.LEDHelper(config, self.update_leds, chain_count)
+        self.led_helper = led.LEDHelper(
+            config, self.update_leds, chain_count, channels=channels
+        )
         self.color_data = bytearray(len(self.color_map))
         self.update_color_data(self.led_helper.get_status()["color_data"])
         self.old_color_data = bytearray([d ^ 1 for d in self.color_data])
@@ -54,7 +65,7 @@ class PrinterNeoPixel:
 
     def build_config(self):
         bmt = self.mcu.seconds_to_clock(BIT_MAX_TIME)
-        rmt = self.mcu.seconds_to_clock(RESET_MIN_TIME)
+        rmt = self.mcu.seconds_to_clock(self.reset_min_time)
         self.mcu.add_config_cmd(
             "config_neopixel oid=%d pin=%s data_size=%d"
             " bit_max_ticks=%d reset_min_ticks=%d"
@@ -74,7 +85,11 @@ class PrinterNeoPixel:
     def update_color_data(self, led_state):
         color_data = self.color_data
         for cdidx, (lidx, cidx) in self.color_map:
-            color_data[cdidx] = int(led_state[lidx][cidx] * 255.0 + 0.5)
+            color = led_state[lidx]
+            # Treat a missing channel (eg, an RGBW tuple written by an
+            # external module to an RGBWX chain) as off
+            value = color[cidx] if cidx < len(color) else 0.0
+            color_data[cdidx] = int(value * 255.0 + 0.5)
 
     def send_data(self, print_time=None):
         if self.mcu.non_critical_disconnected:

@@ -1431,9 +1431,11 @@ The following command is available when any of the
 
 #### SET_LED
 `SET_LED LED=<config_name> RED=<value> GREEN=<value> BLUE=<value>
-WHITE=<value> [INDEX=<index>] [TRANSMIT=0] [SYNC=1]`: This sets the
-LED output. Each color `<value>` must be between 0.0 and 1.0. The
-WHITE option is only valid on RGBW LEDs. If the LED supports multiple
+WHITE=<value> [WHITE2=<value>] [INDEX=<index>] [TRANSMIT=0] [SYNC=1]`:
+This sets the LED output. Each color `<value>` must be between 0.0 and
+1.0. The WHITE option is only valid on RGBW LEDs. The WHITE2 option
+sets the second white channel and is only valid on neopixels whose
+`color_order` contains the letter X (eg, WS2805 RGBCCT LEDs). If the LED supports multiple
 chips in a daisy-chain then one may specify INDEX to alter the color
 of just the given chip (1 for the first chip, 2 for the second,
 etc.). If INDEX is not provided then all LEDs in the daisy-chain will

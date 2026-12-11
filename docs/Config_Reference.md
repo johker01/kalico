@@ -4168,14 +4168,31 @@ pin:
 #   Neopixel is connected to the pin).
 #color_order: GRB
 #   Set the pixel order required by the LED hardware (using a string
-#   containing the letters R, G, B, W with W optional). Alternatively,
-#   this may be a comma separated list of pixel orders - one for each
-#   LED in the chain. The default is GRB.
+#   containing the letters R, G, B, W with W optional). For LEDs with
+#   a second white channel (eg, WS2805 "RGBCCT" chips) add the letter
+#   X - for example RGBWX. Alternatively, this may be a comma separated
+#   list of pixel orders - one for each LED in the chain. The default
+#   is GRB.
 #initial_RED: 0.0
 #initial_GREEN: 0.0
 #initial_BLUE: 0.0
 #initial_WHITE: 0.0
 #   See the "led" section for information on these parameters.
+#initial_WHITE2: 0.0
+#   Sets the initial value of the second white channel. This parameter
+#   is only available if color_order contains the letter X.
+```
+
+A chain may hold at most 500 color bytes, which is 100 LEDs with five
+channels (RGBWX). When color_order contains X the chain also waits at
+least 300us between updates, as required by WS2805 chips. For example,
+a chain of 54 WS2805 chips:
+
+```
+[neopixel chamber_leds]
+pin: PD15
+chain_count: 54
+color_order: RGBWX
 ```
 
 ### [dotstar]
