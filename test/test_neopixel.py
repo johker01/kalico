@@ -78,12 +78,11 @@ class _FakeConfig:
 
 
 class _FakeLEDHelper:
-    def __init__(self, config, update_func, count, channels=4):
+    def __init__(self, config, update_func, count):
         self.count = count
-        self.channels = channels
 
     def get_status(self, eventtime=None):
-        return {"color_data": [(0.0,) * self.channels] * self.count}
+        return {"color_data": [(0.0,) * 5] * self.count}
 
 
 def _make_neopixel(monkeypatch, mcu, **options):
@@ -119,7 +118,6 @@ def test_rgbwx_chain_uses_five_bytes_per_led(monkeypatch):
         monkeypatch, _FakeMcu(), chain_count=54, color_order=["RGBWX"]
     )
     assert len(np.color_data) == 54 * 5
-    assert np.led_helper.channels == 5
     state = [(0.0,) * 5] * 54
     state[53] = (0.1, 0.2, 0.3, 0.4, 0.5)
     np.update_color_data(state)
@@ -154,16 +152,16 @@ def test_mixed_chain_with_rgbwx(monkeypatch):
         color_order=["GRB", "GRBW", "RGBWX"],
     )
     assert len(np.color_data) == 3 + 4 + 5
-    assert np.led_helper.channels == 5
 
 
-def test_rgbw_chain_keeps_four_channels(monkeypatch):
+def test_rgbw_chain_ignores_white2(monkeypatch):
     np, _ = _make_neopixel(
         monkeypatch, _FakeMcu(), chain_count=2, color_order=["GRBW"]
     )
     assert len(np.color_data) == 8
-    assert np.led_helper.channels == 4
     assert np.reset_min_time == neopixel.RESET_MIN_TIME
+    np.update_color_data([(0.1, 0.2, 0.3, 0.4, 1.0)] * 2)
+    assert list(np.color_data[:4]) == [_byte(v) for v in (0.2, 0.1, 0.3, 0.4)]
 
 
 def test_rgbwx_uses_longer_reset_time(monkeypatch):

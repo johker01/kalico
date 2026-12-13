@@ -42,7 +42,8 @@ class PrinterDotstar:
         self.prev_data = led_state
         # Build data to send
         data = [0] * ((len(led_state) + 2) * 4)
-        for i, (red, green, blue, white) in enumerate(led_state):
+        for i, color in enumerate(led_state):
+            red, green, blue = color[:3]
             idx = (i + 1) * 4
             data[idx] = 0xFF
             data[idx + 1] = int(blue * 255.0 + 0.5)

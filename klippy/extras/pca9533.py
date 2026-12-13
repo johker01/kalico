@@ -26,7 +26,7 @@ class PCA9533:
 
     def update_leds(self, led_state, print_time):
         rmap = [0, 2, 3, 1, 1]
-        red, green, blue, white = [rmap[int(v * 4.0)] for v in led_state[0]]
+        red, green, blue, white = [rmap[int(v * 4.0)] for v in led_state[0][:4]]
         ls0 = (white << 6) | (blue << 4) | (green << 2) | red
         minclock = 0
         if print_time is not None:

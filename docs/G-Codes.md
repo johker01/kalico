@@ -1434,8 +1434,9 @@ The following command is available when any of the
 WHITE=<value> [WHITE2=<value>] [INDEX=<index>] [TRANSMIT=0] [SYNC=1]`:
 This sets the LED output. Each color `<value>` must be between 0.0 and
 1.0. The WHITE option is only valid on RGBW LEDs. The WHITE2 option
-sets the second white channel and is only valid on neopixels whose
-`color_order` contains the letter X (eg, WS2805 RGBCCT LEDs). If the LED supports multiple
+sets a second white channel, eg on WS2805 "RGBCCT" neopixels whose
+`color_order` contains the letter X or on an `[led]` with a
+`white2_pin`. Colors the LED does not support are ignored. If the LED supports multiple
 chips in a daisy-chain then one may specify INDEX to alter the color
 of just the given chip (1 for the first chip, 2 for the second,
 etc.). If INDEX is not provided then all LEDs in the daisy-chain will
@@ -1457,8 +1458,9 @@ idle timeout.
 [LED](Config_Reference.md#leds). For example, if one defined a
 `[display_template my_led_template]` config section then one could
 assign `TEMPLATE=my_led_template` here. The display_template should
-produce a comma separated string containing four floating point
-numbers corresponding to red, green, blue, and white color settings.
+produce a comma separated string containing up to five floating point
+numbers corresponding to red, green, blue, white, and white2 color
+settings. Missing trailing values are treated as 0.
 The template will be continuously evaluated and the LED will be
 automatically set to the resulting colors. One may set
 display_template parameters to use during template evaluation

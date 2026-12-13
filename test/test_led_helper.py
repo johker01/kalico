@@ -1,6 +1,6 @@
 import pytest
 
-from klippy.extras import led
+from klippy.extras import dotstar, led, pca9533
 
 
 class _ConfigError(Exception):
@@ -64,40 +64,25 @@ class _FakeGCmd:
         return self.params.get(name, default)
 
 
-def _make_helper(monkeypatch, channels=4, led_count=2, options=None):
+def _make_helper(monkeypatch, led_count=2, options=None):
     monkeypatch.setattr(
         led.output_pin, "lookup_template_eval", lambda config: None
     )
     config = _FakeConfig(options)
-    helper = led.LEDHelper(
-        config, lambda state, pt: None, led_count, channels=channels
-    )
+    helper = led.LEDHelper(config, lambda state, pt: None, led_count)
     return helper, config
 
 
-def test_default_is_four_channels(monkeypatch):
-    helper, config = _make_helper(monkeypatch)
-    assert helper.get_status()["color_data"] == [(0.0, 0.0, 0.0, 0.0)] * 2
-    # initial_WHITE2 must stay unread so the config check rejects it
-    assert "initial_WHITE2" not in config.accessed
-
-
-def test_five_channels_reads_initial_white2(monkeypatch):
-    helper, _ = _make_helper(
-        monkeypatch,
-        channels=5,
-        options={"initial_RED": 0.1, "initial_WHITE2": 0.5},
+def test_initial_state_has_five_channels(monkeypatch):
+    helper, config = _make_helper(
+        monkeypatch, options={"initial_RED": 0.1, "initial_WHITE2": 0.5}
     )
     assert helper.get_status()["color_data"] == [(0.1, 0.0, 0.0, 0.0, 0.5)] * 2
-
-
-def test_invalid_channel_count(monkeypatch):
-    with pytest.raises(_ConfigError):
-        _make_helper(monkeypatch, channels=3)
+    assert "initial_WHITE2" in config.accessed
 
 
 def test_set_led_white2(monkeypatch):
-    helper, _ = _make_helper(monkeypatch, channels=5)
+    helper, _ = _make_helper(monkeypatch)
     gcmd = _FakeGCmd(
         {"WHITE": 0.3, "WHITE2": 0.7, "INDEX": 2, "SYNC": 0, "TRANSMIT": 0}
     )
@@ -108,26 +93,81 @@ def test_set_led_white2(monkeypatch):
     ]
 
 
-def test_set_led_ignores_white2_on_four_channels(monkeypatch):
-    helper, _ = _make_helper(monkeypatch, channels=4, led_count=1)
-    gcmd = _FakeGCmd({"RED": 1.0, "WHITE2": 0.7, "SYNC": 0, "TRANSMIT": 0})
+def test_set_led_without_white2_turns_it_off(monkeypatch):
+    helper, _ = _make_helper(
+        monkeypatch, led_count=1, options={"initial_WHITE2": 0.5}
+    )
+    gcmd = _FakeGCmd({"RED": 1.0, "SYNC": 0, "TRANSMIT": 0})
     helper.cmd_SET_LED(gcmd)
-    assert helper.led_state == [(1.0, 0.0, 0.0, 0.0)]
-    assert "WHITE2" not in gcmd.read
+    assert helper.led_state == [(1.0, 0.0, 0.0, 0.0, 0.0)]
 
 
 @pytest.mark.parametrize(
-    "channels,text,expected",
+    "text,expected",
     [
-        (4, "0.1, 0.2", (0.1, 0.2, 0.0, 0.0)),
-        (4, "0.1, 0.2, 0.3, 0.4, 0.5", (0.1, 0.2, 0.3, 0.4)),
-        (5, "0.1, 0.2", (0.1, 0.2, 0.0, 0.0, 0.0)),
-        (5, "0.1, 0.2, 0.3, 0.4, 0.5", (0.1, 0.2, 0.3, 0.4, 0.5)),
+        ("0.1, 0.2", (0.1, 0.2, 0.0, 0.0, 0.0)),
+        ("0.1, 0.2, 0.3, 0.4", (0.1, 0.2, 0.3, 0.4, 0.0)),
+        ("0.1, 0.2, 0.3, 0.4, 0.5", (0.1, 0.2, 0.3, 0.4, 0.5)),
+        ("not a number", (0.0, 0.0, 0.0, 0.0, 0.0)),
     ],
 )
-def test_template_update_matches_channels(
-    monkeypatch, channels, text, expected
-):
-    helper, _ = _make_helper(monkeypatch, channels=channels, led_count=1)
+def test_template_update_pads_to_five(monkeypatch, text, expected):
+    helper, _ = _make_helper(monkeypatch, led_count=1)
     helper._template_update(1, text)
     assert helper.led_state == [expected]
+
+
+def test_get_status_pads_externally_written_rgbw(monkeypatch):
+    # led_effect writes RGBW tuples straight into led_state
+    helper, _ = _make_helper(monkeypatch)
+    helper.led_state[0] = (1.0, 0.0, 0.0, 0.5)
+    assert helper.get_status()["color_data"] == [
+        (1.0, 0.0, 0.0, 0.5, 0.0),
+        (0.0, 0.0, 0.0, 0.0, 0.0),
+    ]
+
+
+@pytest.mark.parametrize(
+    "color,expected",
+    [
+        ((0.1, 0.2, 0.3), (0.1, 0.2, 0.3, 0.0, 0.0)),
+        ([0.1, 0.2, 0.3, 0.4], (0.1, 0.2, 0.3, 0.4, 0.0)),
+        ((0.1, 0.2, 0.3, 0.4, 0.5), (0.1, 0.2, 0.3, 0.4, 0.5)),
+        ((0.1, 0.2, 0.3, 0.4, 0.5, 0.6), (0.1, 0.2, 0.3, 0.4, 0.5)),
+    ],
+)
+def test_pad_color(color, expected):
+    assert led.pad_color(color) == expected
+
+
+class _FakeBus:
+    def __init__(self):
+        self.sent = []
+
+    def spi_send(self, data, **kw):
+        self.sent.append(list(data))
+
+    def i2c_write(self, data, **kw):
+        self.sent.append(list(data))
+
+
+@pytest.mark.parametrize(
+    "color", [(1.0, 0.5, 0.0, 0.2), (1.0, 0.5, 0.0, 0.2, 0.9)]
+)
+def test_dotstar_accepts_four_and_five_channels(color):
+    dled = object.__new__(dotstar.PrinterDotstar)
+    dled.prev_data = None
+    dled.spi = _FakeBus()
+    dled.update_leds([color], None)
+    data = [b for chunk in dled.spi.sent for b in chunk]
+    assert data[4:8] == [0xFF, 0, 128, 255]
+
+
+@pytest.mark.parametrize(
+    "color", [(1.0, 0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0, 1.0)]
+)
+def test_pca9533_accepts_four_and_five_channels(color):
+    pled = object.__new__(pca9533.PCA9533)
+    pled.i2c = _FakeBus()
+    pled.update_leds([color], None)
+    assert pled.i2c.sent == [[pca9533.PCA9533_PLS0, 1]]

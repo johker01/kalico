@@ -8,6 +8,14 @@ All dates in this document are approximate.
 
 ## Changes
 
+20261213: LEDs now have a fifth color channel for a second white
+(`SET_LED ... WHITE2=<value>`). The `color_data` status of all LEDs
+now contains 5 items per LED (red, green, blue, white, white2) instead
+of 4. Macros that unpack exactly four values, such as
+`{% set r, g, b, w = printer["neopixel my_led"].color_data[0] %}`,
+must be updated, eg by indexing (`color_data[0][0]`) or slicing
+(`color_data[0][:4]`).
+
 20261111: The `per_move_pressure_advance` option in the `[extruder]` and
 `[extruder_stepper]` config sections is deprecated and has no effect.
 Pressure advance changes are always applied at the time they are

@@ -4126,8 +4126,10 @@ the [command reference](G-Codes.md#led) for more information.
 #green_pin:
 #blue_pin:
 #white_pin:
+#white2_pin:
 #   The pin controlling the given LED color. At least one of the above
-#   parameters must be provided.
+#   parameters must be provided. The white2_pin is for LEDs with a
+#   second white channel (eg, warm and cold white).
 #cycle_time: 0.010
 #   The amount of time (in seconds) per PWM cycle. It is recommended
 #   this be 10 milliseconds or greater when using software based PWM.
@@ -4141,8 +4143,10 @@ the [command reference](G-Codes.md#led) for more information.
 #initial_GREEN: 0.0
 #initial_BLUE: 0.0
 #initial_WHITE: 0.0
+#initial_WHITE2: 0.0
 #   Sets the initial LED color. Each value should be between 0.0 and
-#   1.0. The default for each color is 0.
+#   1.0. The default for each color is 0. Colors the LED does not
+#   support are ignored.
 ```
 
 ### [neopixel]
@@ -4177,10 +4181,8 @@ pin:
 #initial_GREEN: 0.0
 #initial_BLUE: 0.0
 #initial_WHITE: 0.0
-#   See the "led" section for information on these parameters.
 #initial_WHITE2: 0.0
-#   Sets the initial value of the second white channel. This parameter
-#   is only available if color_order contains the letter X.
+#   See the "led" section for information on these parameters.
 ```
 
 A chain may hold at most 500 color bytes, which is 100 LEDs with five

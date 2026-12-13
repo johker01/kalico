@@ -44,16 +44,12 @@ class PrinterNeoPixel:
         self.color_map = list(enumerate(color_indexes))
         if len(self.color_map) > MAX_MCU_SIZE:
             raise config.error("neopixel chain too long")
-        # Chains with a second white channel ("X") use 5 color channels
-        channels = 4
+        # Chips with a second white channel ("X") need a longer reset
         self.reset_min_time = RESET_MIN_TIME
         if any("X" in co for co in color_order):
-            channels = 5
             self.reset_min_time = RESET_MIN_TIME_5CH
         # Initialize color data
-        self.led_helper = led.LEDHelper(
-            config, self.update_leds, chain_count, channels=channels
-        )
+        self.led_helper = led.LEDHelper(config, self.update_leds, chain_count)
         self.color_data = bytearray(len(self.color_map))
         self.update_color_data(self.led_helper.get_status()["color_data"])
         self.old_color_data = bytearray([d ^ 1 for d in self.color_data])
@@ -87,7 +83,7 @@ class PrinterNeoPixel:
         for cdidx, (lidx, cidx) in self.color_map:
             color = led_state[lidx]
             # Treat a missing channel (eg, an RGBW tuple written by an
-            # external module to an RGBWX chain) as off
+            # external module) as off
             value = color[cidx] if cidx < len(color) else 0.0
             color_data[cdidx] = int(value * 255.0 + 0.5)
 

@@ -7,31 +7,33 @@ import logging
 
 from . import output_pin
 
+# Number of color channels in an LED state: red, green, blue, white, white2
+COLOR_CHANNELS = 5
+
+
+def pad_color(color):
+    # Extend a shorter color tuple (eg, an RGBW tuple written by an
+    # external module) to COLOR_CHANNELS entries, with missing channels off
+    if len(color) >= COLOR_CHANNELS:
+        return tuple(color[:COLOR_CHANNELS])
+    return tuple(color) + (0.0,) * (COLOR_CHANNELS - len(color))
+
 
 # Helper code for common LED initialization and control
 class LEDHelper:
-    def __init__(self, config, update_func, led_count=1, channels=4):
+    def __init__(self, config, update_func, led_count=1):
         self.printer = config.get_printer()
         self.mutex = self.printer.get_reactor().mutex()
         self.update_func = update_func
         self.led_count = led_count
-        # Number of color channels per LED: 4 (RGBW) or 5 (RGBW + WHITE2)
-        if channels not in (4, 5):
-            raise config.error("Invalid LED channel count %d" % (channels,))
-        self.channels = channels
         self.need_transmit = False
         # Initial color
         red = config.getfloat("initial_RED", 0.0, minval=0.0, maxval=1.0)
         green = config.getfloat("initial_GREEN", 0.0, minval=0.0, maxval=1.0)
         blue = config.getfloat("initial_BLUE", 0.0, minval=0.0, maxval=1.0)
         white = config.getfloat("initial_WHITE", 0.0, minval=0.0, maxval=1.0)
-        color = (red, green, blue, white)
-        if channels == 5:
-            white2 = config.getfloat(
-                "initial_WHITE2", 0.0, minval=0.0, maxval=1.0
-            )
-            color += (white2,)
-        self.led_state = [color] * led_count
+        white2 = config.getfloat("initial_WHITE2", 0.0, minval=0.0, maxval=1.0)
+        self.led_state = [(red, green, blue, white, white2)] * led_count
         # Support setting an led template
         self.template_eval = output_pin.lookup_template_eval(config)
         self.tcallbacks = [
@@ -53,7 +55,10 @@ class LEDHelper:
         )
 
     def get_status(self, eventtime=None):
-        return {"color_data": self.led_state}
+        led_state = self.led_state
+        if any(len(color) != COLOR_CHANNELS for color in led_state):
+            led_state = [pad_color(color) for color in led_state]
+        return {"color_data": led_state}
 
     def _set_color(self, index, color):
         if index is None:
@@ -74,9 +79,7 @@ class LEDHelper:
         except ValueError as e:
             logging.exception("led template render error")
             parts = []
-        parts = parts[: self.channels]
-        parts += [0.0] * (self.channels - len(parts))
-        self._set_color(index, tuple(parts))
+        self._set_color(index, pad_color(parts))
 
     def _check_transmit(self, print_time=None):
         if not self.need_transmit:
@@ -102,12 +105,11 @@ class LEDHelper:
         green = gcmd.get_float("GREEN", 0.0, minval=0.0, maxval=1.0)
         blue = gcmd.get_float("BLUE", 0.0, minval=0.0, maxval=1.0)
         white = gcmd.get_float("WHITE", 0.0, minval=0.0, maxval=1.0)
+        white2 = gcmd.get_float("WHITE2", 0.0, minval=0.0, maxval=1.0)
         index = gcmd.get_int("INDEX", None, minval=1, maxval=self.led_count)
         transmit = gcmd.get_int("TRANSMIT", 1)
         sync = gcmd.get_int("SYNC", 1)
-        color = (red, green, blue, white)
-        if self.channels == 5:
-            color += (gcmd.get_float("WHITE2", 0.0, minval=0.0, maxval=1.0),)
+        color = (red, green, blue, white, white2)
 
         # Update and transmit data
         def lookahead_bgfunc(print_time):
@@ -150,7 +152,7 @@ class PrinterPWMLED:
         )
         hardware_pwm = config.getboolean("hardware_pwm", False)
         self.pins = []
-        for i, name in enumerate(("red", "green", "blue", "white")):
+        for i, name in enumerate(("red", "green", "blue", "white", "white2")):
             pin_name = config.get(name + "_pin", None)
             if pin_name is None:
                 continue
@@ -175,7 +177,7 @@ class PrinterPWMLED:
             mcu = self.pins[0][1].get_mcu()
             print_time = mcu.estimated_print_time(eventtime) + PIN_MIN_TIME
         print_time = max(print_time, self.last_print_time + PIN_MIN_TIME)
-        color = led_state[0]
+        color = pad_color(led_state[0])
         for idx, mcu_pin in self.pins:
             if self.prev_color[idx] != color[idx]:
                 mcu_pin.set_pwm(print_time, color[idx])
